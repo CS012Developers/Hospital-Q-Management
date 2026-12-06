@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # CareQueue · Heal Campus
 
 A mobile-first bilingual frontend prototype for appointment booking and live queue management. It uses Next.js App Router, React, TypeScript, and Tailwind CSS. All data is seeded locally and persisted in browser localStorage so the prototype runs without a backend.
@@ -34,3 +35,7 @@ Priority categories are ordered before regular appointments when the clinic sett
 ## Prototype notes
 
 This is a frontend demonstration. Authentication, WhatsApp delivery, QR scanning, calendar sync, notifications, audio announcements, appointment capacity enforcement, and automatic no-show timers need production service integration. The QR on the sample ticket is a visual placeholder. Voice input uses browser Web Speech API when available, with a text fallback.
+=======
+# Hospital-Q-Management
+Q-Management is a digital queue management system that simplifies token generation, manages customer queues, reduces waiting times, and improves service efficiency.
+>>>>>>> b44f4641ca2d77fbec5a162bfba8e2620b80b805
