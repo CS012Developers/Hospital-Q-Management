@@ -3,9 +3,11 @@ import { Layout, StaffNav } from "@/components/Shell";
 import { useQueue } from "@/components/QueueContext";
 import { departments } from "@/lib/data";
 export default function Appointments() {
-  const { patients, setPatients } = useQueue();
+  const { patients, setPatients, currentUser, hospitals } = useQueue();
+  const assignedHospital = hospitals.find((h) => h.id === currentUser?.hospitalId);
+  const assignedDepartments = assignedHospital?.departments.filter((d) => d.id === currentUser?.departmentId) ?? departments;
   const rows = patients
-    .filter((p) => p.status === "Booked" || p.status === "Waiting")
+    .filter((p) => p.hospitalId === currentUser?.hospitalId && p.departmentId === currentUser?.departmentId && (p.status === "Booked" || p.status === "Waiting"))
     .sort((a, b) => a.time.localeCompare(b.time));
   return (
     <Layout>
@@ -52,7 +54,7 @@ export default function Appointments() {
               </div>
               <div className="capacity-settings">
                 <h3>Slot capacity</h3>
-                {departments.map((d) => (
+                {assignedDepartments.map((d) => (
                   <label key={d.id}>
                     {d.short}
                     <input type="number" defaultValue={d.capacity} />

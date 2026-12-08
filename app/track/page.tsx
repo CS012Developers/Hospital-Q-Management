@@ -4,9 +4,12 @@ import { Layout } from "@/components/Shell";
 import { useQueue } from "@/components/QueueContext";
 import { departments } from "@/lib/data";
 import { estimateWait, formatTime, leaveAt } from "@/lib/eta";
+import { queueOrder } from "@/lib/eta";
+import { queueStatusLabel } from "@/lib/hospital-labels";
 import type { Patient } from "@/lib/types";
 export default function Track() {
-  const { t, patients, tick } = useQueue();
+  const { t, patients, tick, language, priorityEnabled, currentUser } = useQueue();
+  const ownedPatients = patients.filter((p) => currentUser?.role !== "patient" || p.phone === currentUser.phone);
   const [query, Q] = useState(""),
     [mine, M] = useState<Patient | null>(null),
     [feedback, F] = useState(false);
@@ -17,34 +20,27 @@ export default function Track() {
   useEffect(() => {
     if (query) {
       M(
-        patients.find(
+        ownedPatients.find(
           (p) =>
             p.token.toLowerCase() === query.toLowerCase() || p.phone === query,
         ) || null,
       );
     }
-  }, [query, patients, tick]);
-  const now = patients.find((p) => p.status === "Now serving");
+  }, [query, ownedPatients, tick]);
+  const now = patients.find((p) => p.hospitalId === mine?.hospitalId && p.departmentId === mine?.departmentId && p.status === "Now serving");
   const dep = mine
     ? departments.find((d) => d.id === mine.department)!
     : departments[0];
-  const ahead = mine
-    ? patients
-        .filter(
-          (p) =>
-            p.department === mine.department &&
-            ["Waiting", "Booked", "Your turn soon"].includes(p.status) &&
-            p.id !== mine.id,
-        )
-        .filter(
-          (p) => p.priority === "None" || !mine || p.priority === mine.priority,
-        ).length
-    : 0;
+  const departmentQueue = mine ? queueOrder(patients.filter((p) =>
+    p.hospitalId === mine.hospitalId && p.departmentId === mine.departmentId &&
+    ["Waiting", "Booked", "Your turn soon"].includes(p.status),
+  ), priorityEnabled) : [];
+  const ahead = mine ? Math.max(0, departmentQueue.findIndex((p) => p.id === mine.id)) : 0;
   const delay = mine
     ? Math.max(
         0,
         ...patients
-          .filter((p) => p.department === mine.department)
+          .filter((p) => p.hospitalId === mine.hospitalId && p.departmentId === mine.departmentId)
           .map((p) => p.delay),
       )
     : 0;
@@ -76,6 +72,7 @@ export default function Track() {
         </div>
         {!mine ? (
           <section className="lookup-card">
+            <span className="lookup-mascot" aria-hidden="true"><svg width="76" height="76" viewBox="0 0 64 64"><path d="M32 55S8 41 8 24C8 13 22 8 32 21 42 8 56 13 56 24c0 17-24 31-24 31Z"/><path d="M23 31h.1M41 31h.1M25 39c4 5 10 5 14 0"/></svg></span>
             <span className="lookup-icon">⌖</span>
             <h2>Find your place in line.</h2>
             <p>
@@ -86,7 +83,7 @@ export default function Track() {
               onSubmit={(e) => {
                 e.preventDefault();
                 M(
-                  patients.find(
+                  ownedPatients.find(
                     (p) =>
                       p.token.toLowerCase() === query.toLowerCase() ||
                       p.phone === query,
@@ -110,6 +107,7 @@ export default function Track() {
           </section>
         ) : (
           <>
+            {mine.status === "Now serving" && <div className="called-banner"><span className="banner-mascot" aria-hidden="true"><svg width="62" height="62" viewBox="0 0 64 64"><path d="M32 55S8 41 8 24C8 13 22 8 32 21 42 8 56 13 56 24c0 17-24 31-24 31Z"/><path d="M23 31h.1M41 31h.1M25 39c4 5 10 5 14 0"/></svg></span><span><b>{language === "kn" ? "ನಿಮ್ಮ ಸರದಿ ಬಂದಿದೆ. ಕೌಂಟರ್‌ಗೆ ಬನ್ನಿ!" : "You’re next. Head to the counter!"}</b><small>{mine.token} · {dep.room}</small></span></div>}
             <div className="delay-banner">
               ⓘ &nbsp;
               <b>
@@ -133,7 +131,7 @@ export default function Track() {
                 </div>
                 <div className="now-token">{now?.token ?? `${dep.id}-014`}</div>
                 <p>
-                  {dep.room} · {now?.name ?? "Patient being seen"}
+                  {dep.room} · {language === "kn" ? "ಸಮಾಲೋಚನೆ ನಡೆಯುತ್ತಿದೆ" : "Consultation in progress"}
                 </p>
                 <div className="queue-stats">
                   <div>
@@ -147,7 +145,7 @@ export default function Track() {
                     <span>{t("estimatedWait")}</span>
                   </div>
                   <div>
-                    <b className="status-text">{status}</b>
+                    <b className="status-text">{queueStatusLabel(status, language === "kn")}</b>
                     <span>{t("status")}</span>
                   </div>
                 </div>
@@ -175,7 +173,7 @@ export default function Track() {
                     </b>
                   </div>
                   <span className="status-pill">
-                    <i /> {status}
+                    <i /> {queueStatusLabel(status, language === "kn")}
                   </span>
                 </div>
               </section>
@@ -205,14 +203,7 @@ export default function Track() {
                     <i /> Live
                   </span>
                 </div>
-                {patients
-                  .filter(
-                    (p) =>
-                      p.department === mine.department &&
-                      ["Waiting", "Booked", "Your turn soon"].includes(
-                        p.status,
-                      ),
-                  )
+                {departmentQueue
                   .slice(0, 5)
                   .map((p, i) => (
                     <div

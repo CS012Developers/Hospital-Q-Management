@@ -1,10 +1,15 @@
 "use client";
 import Link from "next/link";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { useQueue } from "@/components/QueueContext";
 import { departments } from "@/lib/data";
 import { getDepartmentStats } from "@/lib/api";
 export default function Display() {
-  const { patients, language, patch, audio, tick } = useQueue();
+  const { patients, language, patch, audio, tick, hospitals, currentUser } = useQueue();
+  const router = useRouter();
+  const [hospitalId, setHospitalId] = useState(currentUser?.hospitalId ?? "victoria");
+  const hospital = hospitals.find((h) => h.id === hospitalId) ?? hospitals[0];
   return (
     <main className="display-page">
       <header className="display-top">
@@ -18,6 +23,8 @@ export default function Display() {
           <i /> LIVE · refreshes every 5 sec
         </div>
         <div>
+          <select aria-label={language === "kn" ? "ಆಸ್ಪತ್ರೆ" : "Hospital"} value={hospitalId} disabled={!!currentUser} onChange={(e) => setHospitalId(e.target.value)}>{hospitals.filter((h) => !currentUser || h.id === currentUser.hospitalId).map((h) => <option value={h.id} key={h.id}>{h.name}</option>)}</select>
+          {currentUser && <span className="display-user-session"><b>{currentUser.name}</b><small>{currentUser.role === "admin" ? (language === "kn" ? "ನಿರ್ವಾಹಕರು" : "Hospital Admin") : (language === "kn" ? "ಸಿಬ್ಬಂದಿ" : "Hospital Staff")}</small><button onClick={() => { patch({ currentUser: null }); router.replace("/login"); }}>{language === "kn" ? "ಲಾಗ್ ಔಟ್" : "Logout"}</button></span>}
           <button
             className="display-toggle"
             onClick={() => patch({ language: language === "en" ? "kn" : "en" })}
@@ -40,8 +47,8 @@ export default function Display() {
         </p>
       </div>
       <section className="display-grid">
-        {departments.map((d) => {
-          const s = getDepartmentStats(patients, d.id);
+        {hospital.departments.map((d) => {
+          const s = getDepartmentStats(patients, d.id, hospital.id);
           return (
             <article className="display-dept" key={d.id}>
               <div className="display-dept-head">

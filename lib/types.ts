@@ -1,4 +1,4 @@
-export type DepartmentId = "GM" | "DC" | "EC" | "PD";
+export type DepartmentId = "GM" | "DC" | "EC" | "PD" | "CARD" | "ENT" | "GYN" | "ORTH";
 export type Priority =
   "None" | "Elderly (60+)" | "Pregnant woman" | "Special needs";
 export type Status =
@@ -17,7 +17,14 @@ export type Department = {
   room: string;
   avgMinutes: number;
   capacity: number;
+  doctors?: Doctor[];
 };
+export type DoctorStatus = "Present" | "Absent" | "On leave";
+export type Doctor = { id: string; name: string; specialization: string; status: DoctorStatus; timings: { from: string; to: string }[] };
+export type HospitalDepartment = { id: DepartmentId; name: string; short: string; icon: string; room: string; avgMinutes: number; capacity: number; doctors: Doctor[] };
+export type Hospital = { id: string; name: string; area: string; departments: HospitalDepartment[] };
+export type UserRole = "patient" | "staff" | "admin";
+export type AppUser = { id: string; role: UserRole; username: string; password?: string; name: string; phone: string; hospitalId: string; departmentId: DepartmentId | null };
 export type Patient = {
   id: string;
   token: string;
@@ -25,6 +32,9 @@ export type Patient = {
   age: number;
   phone: string;
   department: DepartmentId;
+  hospitalId: string;
+  departmentId: DepartmentId;
+  doctorId: string;
   time: string;
   date: string;
   priority: Priority;

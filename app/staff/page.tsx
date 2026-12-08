@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { Layout, StaffNav } from "@/components/Shell";
 import { useQueue } from "@/components/QueueContext";
@@ -7,29 +7,33 @@ import { departments, departmentById } from "@/lib/data";
 import { setStatus } from "@/lib/api";
 import { queueOrder } from "@/lib/eta";
 import type { DepartmentId, Patient } from "@/lib/types";
+import { departmentLabel, effectiveDoctorStatus, priorityLabel, queueStatusLabel } from "@/lib/hospital-labels";
 export default function Staff() {
-  const q = useQueue(),
-    [logged, L] = useState(false),
-    [dept, D] = useState<DepartmentId>("GM"),
-    [delay, X] = useState(0),
-    [toast, T] = useState("");
-  useEffect(() => {
-    if (localStorage.getItem("cq-staff") === "yes") L(true);
-  }, []);
+  const q = useQueue();
+  const logged = q.currentUser?.role === "staff";
+  const [hospitalId] = useState(q.currentUser?.hospitalId ?? "victoria");
+  const [dept] = useState<DepartmentId>((q.currentUser?.departmentId ?? "GM") as DepartmentId);
+  const [moveTargetDoctor, MT] = useState("");
+  const [delay, X] = useState(0);
+  const [toast, T] = useState("");
+  const hospital = q.hospitals.find((h) => h.id === hospitalId) ?? q.hospitals[0];
+  const deptInfo = hospital.departments.find((d) => d.id === dept) ?? hospital.departments[0];
+  const today = new Date().toISOString().slice(0, 10);
+  const appointmentRows = q.patients.filter((p) => p.hospitalId === hospitalId && p.departmentId === dept && p.date === today).sort((a, b) => a.time.localeCompare(b.time));
   const rows = queueOrder(
     q.patients.filter(
       (p) =>
-        p.department === dept &&
+        p.hospitalId === hospitalId && p.departmentId === dept && p.date === today &&
         p.status !== "Completed" &&
         p.status !== "Missed",
     ),
     q.priorityEnabled,
   );
   const current = q.patients.find(
-    (p) => p.department === dept && p.status === "Now serving",
+    (p) => p.hospitalId === hospitalId && p.departmentId === dept && p.date === today && p.status === "Now serving",
   );
   const waiting = q.patients.filter((p) =>
-    ["Booked", "Waiting", "Your turn soon"].includes(p.status),
+    p.hospitalId === hospitalId && p.departmentId === dept && p.date === today && ["Booked", "Waiting", "Your turn soon"].includes(p.status),
   ).length;
   const update = (id: string, s: Patient["status"]) =>
     q.setPatients((ps) => setStatus(ps, id, s));
@@ -54,8 +58,7 @@ export default function Staff() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                L(true);
-                localStorage.setItem("cq-staff", "yes");
+                window.location.assign("/login");
               }}
             >
               <label className="field-label">
@@ -122,12 +125,15 @@ export default function Staff() {
                           dept +
                           "-" +
                           String(
-                            ps.filter((p) => p.department === dept).length + 1,
+                            ps.filter((p) => p.hospitalId === hospitalId && p.departmentId === dept).length + 1,
                           ).padStart(3, "0"),
                         name,
                         age: 30,
                         phone,
                         department: dept,
+                        departmentId: dept,
+                        hospitalId,
+                        doctorId: deptInfo.doctors.find((d) => d.status === "Present")?.id ?? deptInfo.doctors[0]?.id ?? "",
                         date: new Date().toISOString().slice(0, 10),
                         time: new Date().toLocaleTimeString([], {
                           hour: "2-digit",
@@ -152,25 +158,26 @@ export default function Staff() {
               </button>
             </div>
           </div>
+          <p className="staff-scope-lock"><b>{hospital.name}</b> · {departmentLabel(deptInfo.id, q.language === "kn")}</p>
           <div className="overview-grid">
             {[
               [q.t("waitingPatients"), waiting, "↗", "teal"],
               [
                 q.t("served"),
-                q.patients.filter((p) => p.status === "Completed").length,
+                  q.patients.filter((p) => p.hospitalId === hospitalId && p.departmentId === dept && p.date === today && p.status === "Completed").length,
                 "✓",
                 "green",
               ],
-              [q.t("avgConsult"), "11 min", "◷", "blue"],
+              [q.t("avgConsult"), `${deptInfo.avgMinutes} min`, "◷", "blue"],
               [
                 q.t("noShows"),
-                q.patients.filter((p) => p.status === "Missed").length,
+                  q.patients.filter((p) => p.hospitalId === hospitalId && p.departmentId === dept && p.date === today && p.status === "Missed").length,
                 "⊘",
                 "amber",
               ],
               [
                 q.t("currentDelay"),
-                `${Math.max(0, ...q.patients.map((p) => p.delay))} min`,
+                `${Math.max(0, ...q.patients.filter((p) => p.hospitalId === hospitalId && p.departmentId === dept && p.date === today).map((p) => p.delay))} min`,
                 "◴",
                 "rose",
               ],
@@ -183,17 +190,8 @@ export default function Staff() {
             ))}
           </div>
           <div className="staff-controls">
-            <div className="tabs">
-              {departments.map((d) => (
-                <button
-                  key={d.id}
-                  onClick={() => D(d.id)}
-                  className={dept === d.id ? "active" : ""}
-                >
-                  {d.icon} &nbsp;{d.name}
-                </button>
-              ))}
-            </div>
+            <section className="staff-doctor-controls"><h2>{q.language === "kn" ? "ವೈದ್ಯರ ಸ್ಥಿತಿ" : "Doctor availability"}</h2>{deptInfo.doctors.map((doctor) => <div className="staff-doctor-row" key={doctor.id}><b>{doctor.name}</b><span>{doctor.specialization}</span><select aria-label={(q.language === "kn" ? "ಸ್ಥಿತಿ: " : "Status for ") + doctor.name} value={doctor.status} onChange={(e) => q.patch({ hospitals: q.hospitals.map((h) => h.id !== hospitalId ? h : { ...h, departments: h.departments.map((d) => d.id !== dept ? d : { ...d, doctors: d.doctors.map((doc) => doc.id === doctor.id ? { ...doc, status: e.target.value as "Present" | "Absent" | "On leave" } : doc) }) }) })}><option value="Present">{q.language === "kn" ? "ಹಾಜರಿದ್ದಾರೆ" : "Present"}</option><option value="Absent">{q.language === "kn" ? "ಗೈರು" : "Absent"}</option><option value="On leave">{q.language === "kn" ? "ರಜೆಯಲ್ಲಿದ್ದಾರೆ" : "On leave"}</option></select>{doctor.status === "Absent" && deptInfo.doctors.some((d) => d.id !== doctor.id && d.status === "Present") && <><select value={moveTargetDoctor} onChange={(e) => MT(e.target.value)} aria-label={q.language === "kn" ? "ವೈದ್ಯರಿಗೆ ರೋಗಿಗಳನ್ನು ವರ್ಗಾಯಿಸಿ" : "Move patients to doctor"}>{deptInfo.doctors.filter((d) => d.id !== doctor.id && d.status === "Present").map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select><button className="btn-outline" onClick={() => { const target = moveTargetDoctor || deptInfo.doctors.find((d) => d.id !== doctor.id && d.status === "Present")?.id; if (target) q.setPatients((ps) => ps.map((p) => p.hospitalId === hospitalId && p.departmentId === dept && p.doctorId === doctor.id && ["Booked", "Waiting", "Your turn soon"].includes(p.status) ? { ...p, doctorId: target } : p)); }}>{q.language === "kn" ? "ಕಾಯುವ ರೋಗಿಗಳನ್ನು ವರ್ಗಾಯಿಸಿ" : "Move waiting patients"}</button></>}</div>)}</section>
+            <section className="staff-doctor-schedule"><h2>{q.language === "kn" ? "ಇಂದಿನ ವೈದ್ಯರ ವೇಳಾಪಟ್ಟಿ" : "Today’s doctor schedule"}</h2>{deptInfo.doctors.map((doctor) => { const status = effectiveDoctorStatus(doctor); return <div key={doctor.id}><b>{doctor.name}</b><span>{doctor.timings.map((slot) => slot.from + "–" + slot.to).join(" · ")}</span><span className={"doctor-status " + (status === "Present" ? "present" : status === "Absent" ? "absent" : status === "On leave" ? "on-leave" : "out-session")}>{q.language === "kn" ? (status === "Present" ? "ಹಾಜರಿದ್ದಾರೆ" : status === "Absent" ? "ಗೈರು" : status === "On leave" ? "ರಜೆಯಲ್ಲಿದ್ದಾರೆ" : "ಈಗ ಸೇವೆಯಿಲ್ಲ") : status}</span></div>; })}</section>
             <div className="department-now">
               <div>
                 <span className="eyebrow">
@@ -264,7 +262,7 @@ export default function Staff() {
                   onClick={() => {
                     q.setPatients((ps) =>
                       ps.map((p) =>
-                        p.department === dept ? { ...p, delay } : p,
+                        p.hospitalId === hospitalId && p.departmentId === dept ? { ...p, delay } : p,
                       ),
                     );
                     T(`Patients notified: ${delay} min delay`);
@@ -280,6 +278,7 @@ export default function Staff() {
                   <tr>
                     <th>{q.t("queue")}</th>
                     <th>{q.t("patient")}</th>
+                    <th>{q.language === "kn" ? "ವೈದ್ಯರು" : "Doctor"}</th>
                     <th>{q.t("priorityShort")}</th>
                     <th>{q.t("arrival")}</th>
                     <th>{q.t("status")}</th>
@@ -287,13 +286,13 @@ export default function Staff() {
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.length ? (
-                    rows.map((p) => (
+                  {appointmentRows.length ? (
+                    appointmentRows.map((p) => (
                       <tr key={p.id}>
-                        <td>
+                        <td data-label={q.t("queue")}>
                           <b>{p.token}</b>
                         </td>
-                        <td>
+                        <td data-label={q.t("patient")}>
                           <div className="patient-cell">
                             <span className="table-avatar">{p.name[0]}</span>
                             <div>
@@ -304,7 +303,10 @@ export default function Staff() {
                             </div>
                           </div>
                         </td>
-                        <td>
+                        <td data-label={q.language === "kn" ? "ವೈದ್ಯರು" : "Doctor"}>
+                          {deptInfo.doctors.find((doctor) => doctor.id === p.doctorId)?.name ?? "—"}
+                        </td>
+                        <td data-label={q.t("priorityShort")}>
                           <span
                             className={
                               p.priority === "None"
@@ -312,11 +314,11 @@ export default function Staff() {
                                 : "tag priority"
                             }
                           >
-                            {p.priority === "None" ? p.source : p.priority}
+                            {priorityLabel(p.priority, q.language === "kn")}
                           </span>
                         </td>
-                        <td>{p.time}</td>
-                        <td>
+                        <td data-label={q.t("arrival")}>{p.time}</td>
+                        <td data-label={q.t("status")}>
                           <span
                             className={
                               p.status === "Now serving"
@@ -324,10 +326,10 @@ export default function Staff() {
                                 : "status-pill"
                             }
                           >
-                            {p.status}
+                            {queueStatusLabel(p.status, q.language === "kn")}
                           </span>
                         </td>
-                        <td>
+                        <td data-label={q.t("action")}>
                           {p.status === "Now serving" ? (
                             <button
                               className="table-action"
@@ -335,7 +337,7 @@ export default function Staff() {
                             >
                               {q.t("complete")}
                             </button>
-                          ) : (
+                          ) : ["Booked", "Waiting", "Your turn soon"].includes(p.status) ? (
                             <button
                               className="table-action"
                               onClick={() => {
@@ -343,15 +345,15 @@ export default function Staff() {
                                 update(p.id, "Now serving");
                               }}
                             >
-                              {q.t("callNext")}
+                              {q.language === "kn" ? "ಪ್ರಾರಂಭಿಸಿ" : "Start"}
                             </button>
-                          )}
+                          ) : <button className="table-action" disabled>—</button>}
                         </td>
                       </tr>
                     ))
                   ) : (
                     <tr>
-                      <td colSpan={6} className="empty-state">
+                      <td colSpan={7} className="empty-state">
                         Queue is clear ✦
                       </td>
                     </tr>

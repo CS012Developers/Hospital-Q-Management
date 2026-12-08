@@ -4,6 +4,8 @@ import { useQueue } from "@/components/QueueContext";
 import { departments } from "@/lib/data";
 export default function Settings() {
   const q = useQueue();
+  const assignedHospital = q.hospitals.find((h) => h.id === q.currentUser?.hospitalId);
+  const assignedDepartments = assignedHospital?.departments.filter((d) => d.id === q.currentUser?.departmentId) ?? departments;
   return (
     <Layout>
       <main className="staff-layout">
@@ -22,7 +24,7 @@ export default function Settings() {
             <section className="card settings-card">
               <h2>Consultation times</h2>
               <p>Average consultation duration by department</p>
-              {departments.map((d) => (
+              {assignedDepartments.map((d) => (
                 <label className="setting-row" key={d.id}>
                   <span>
                     <b>{d.name}</b>
