@@ -16,19 +16,29 @@ type Ctx = QueueState & {
   setPatients: React.Dispatch<React.SetStateAction<Patient[]>>;
   patch: (p: Partial<QueueState>) => void;
   tick: number;
+  hydrated: boolean;
 };
 const Context = createContext<Ctx | null>(null);
 export function QueueProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<QueueState>(initialState);
+  const [hydrated, setHydrated] = useState(false);
   const [tick, setTick] = useState(0);
   useEffect(() => {
     setState(loadState());
+    setHydrated(true);
+    const refresh = (event: StorageEvent) => {
+    if ((event.key === "heal-campus-queue-v1" && event.newValue) || event.key === "currentUser") setState(loadState());
+    };
+    window.addEventListener("storage", refresh);
     const timer = setInterval(() => setTick((n) => n + 1), 5000);
-    return () => clearInterval(timer);
+    return () => { clearInterval(timer); window.removeEventListener("storage", refresh); };
   }, []);
   useEffect(() => {
-    saveState(state);
-  }, [state]);
+    if (hydrated) saveState(state);
+  }, [state, hydrated]);
+  useEffect(() => {
+    if (hydrated) document.documentElement.lang = state.language === "kn" ? "kn" : "en";
+  }, [state.language, hydrated]);
   const patch = useCallback(
     (p: Partial<QueueState>) => setState((s) => ({ ...s, ...p })),
     [],
@@ -48,8 +58,8 @@ export function QueueProvider({ children }: { children: React.ReactNode }) {
     [state.language],
   );
   const value = useMemo(
-    () => ({ ...state, t, setPatients, patch, tick }),
-    [state, t, setPatients, patch, tick],
+    () => ({ ...state, t, setPatients, patch, tick, hydrated }),
+    [state, t, setPatients, patch, tick, hydrated],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

@@ -2,22 +2,25 @@
 import Link from "next/link";
 import React from "react";
 import { usePathname } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useQueue } from "./QueueContext";
 export function Header() {
-  const { t, language, patch, dark } = useQueue();
+  const { t, language, patch, dark, currentUser } = useQueue();
+  const router = useRouter();
+  const roleLabel = currentUser?.role === "admin" ? (language === "kn" ? "ನಿರ್ವಾಹಕರು" : "Hospital Admin") : currentUser?.role === "staff" ? (language === "kn" ? "ಸಿಬ್ಬಂದಿ" : "Hospital Staff") : (language === "kn" ? "ರೋಗಿ" : "Patient");
   return (
     <header className="topbar">
       <Link href="/" className="brand">
-        <span className="brand-mark">✚</span>
+        <span className="brand-mark mascot-mark" aria-hidden="true"><svg width="38" height="38" viewBox="0 0 64 64"><path d="M32 55S8 41 8 24C8 13 22 8 32 21 42 8 56 13 56 24c0 17-24 31-24 31Z"/><path d="M23 31h.1M41 31h.1M25 39c4 5 10 5 14 0"/></svg></span>
         <span>
           {t("brand")}
           <small>HEALTH CAMPUS</small>
         </span>
       </Link>
       <nav className="nav">
-        <Link href="/book">{t("book")}</Link>
-        <Link href="/track">{t("track")}</Link>
-        <Link href="/staff">{t("staff")}</Link>
+        {currentUser?.role === "patient" && <><Link href="/">{language === "kn" ? "ಆಸ್ಪತ್ರೆಗಳು" : "Hospitals"}</Link><Link href="/book">{t("book")}</Link><Link href="/track">{t("track")}</Link></>}
+        {currentUser?.role === "staff" && <><Link href="/staff">{t("overview")}</Link><Link href="/staff/appointments">{t("appointments")}</Link><Link href="/staff/analytics">{t("analytics")}</Link></>}
+        {currentUser?.role === "admin" && <Link href="/admin">{language === "kn" ? "ನಿರ್ವಾಹಕ ಫಲಕ" : "Admin dashboard"}</Link>}
       </nav>
       <div className="head-actions">
         <button
@@ -33,25 +36,28 @@ export function Header() {
         >
           {language === "en" ? "ಕನ್ನಡ" : "English"}
         </button>
-        <Link className="avatar" href="/staff">
-          S
-        </Link>
+        {currentUser && <div className="user-session"><span className="session-name">{currentUser.name}</span><span className="role-badge">{roleLabel}</span><button className="logout-btn" onClick={() => { patch({ currentUser: null }); router.replace("/login"); }}>{language === "kn" ? "ಲಾಗ್ ಔಟ್" : "Logout"}</button></div>}
       </div>
     </header>
   );
 }
 export function Layout({ children }: { children: React.ReactNode }) {
-  const { dark } = useQueue();
+  const { dark, language, currentUser } = useQueue();
   return (
     <div className={dark ? "app dark" : "app"}>
       <Header />
+      {currentUser?.role === "patient" && <nav className="mobile-nav" aria-label="Main navigation">
+        {language === "kn" ? <><Link href="/"><span>🏥</span>ಆಸ್ಪತ್ರೆಗಳು</Link><Link href="/book"><span>♥</span>ಟೋಕನ್</Link></> : <><Link href="/"><span>🏥</span>Hospitals</Link><Link href="/book"><span>♥</span>Book</Link></>}
+      </nav>}
+      {currentUser?.role === "staff" && <nav className="mobile-nav" aria-label="Staff navigation"><Link href="/staff"><span>◷</span>{language === "kn" ? "ಸರದಿ" : "Queue"}</Link><Link href="/staff/appointments"><span>▦</span>{language === "kn" ? "ಅಪಾಯಿಂಟ್‌ಮೆಂಟ್" : "Visits"}</Link><Link href="/staff/analytics"><span>▥</span>{language === "kn" ? "ವಿಶ್ಲೇಷಣೆ" : "Insights"}</Link><Link href="/staff/settings"><span>⚙</span>{language === "kn" ? "ಸೆಟ್ಟಿಂಗ್" : "Settings"}</Link></nav>}
+      {currentUser?.role === "admin" && <nav className="mobile-nav" aria-label="Admin navigation"><Link href="/admin"><span>⚙</span>{language === "kn" ? "ನಿರ್ವಹಣೆ" : "Manage"}</Link><Link href="/display"><span>▤</span>{language === "kn" ? "ಪ್ರದರ್ಶನ" : "Display"}</Link></nav>}
       {children}
       <footer className="footer">
         <span>✚ CareQueue</span>
         <span>{useQueue().t("footer")}</span>
         <span>© 2026 Heal Campus</span>
       </footer>
-      <VoiceAssistant />
+      {currentUser?.role === "patient" && <VoiceAssistant />}
     </div>
   );
 }
@@ -89,14 +95,14 @@ export function StaffNav() {
   );
 }
 export function VoiceAssistant() {
-  const { t, patients, language } = useQueue();
+  const { t, patients, language, currentUser } = useQueue();
   const [open, setOpen] = React.useState(false),
     [input, setInput] = React.useState(""),
     [messages, setMessages] = React.useState<string[]>([]),
     [listening, setListening] = React.useState(false);
   const reply = (q: string) => {
     const text = q.toLowerCase();
-    const mine = patients.find(
+    const mine = patients.filter((p) => p.phone === currentUser?.phone).find(
       (p) => text.includes(p.token.toLowerCase()) || text.includes(p.phone),
     );
     let answer =
@@ -152,6 +158,7 @@ export function VoiceAssistant() {
   return (
     <>
       <button
+        id="voice-assistant-button"
         className="voice-fab"
         onClick={() => setOpen(!open)}
         aria-label={t("micHelp")}

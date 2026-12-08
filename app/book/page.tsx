@@ -1,34 +1,48 @@
 "use client";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { Layout } from "@/components/Shell";
 import { useQueue } from "@/components/QueueContext";
 import { createPatient } from "@/lib/api";
 import { departments } from "@/lib/data";
 import type { DepartmentId, Patient, Priority } from "@/lib/types";
+import { departmentLabel } from "@/lib/hospital-labels";
+import { effectiveDoctorStatus } from "@/lib/hospital-labels";
 export default function Book() {
-  const { t, patients, setPatients } = useQueue();
+  const { t, patients, setPatients, language, hospitals, currentUser } = useQueue();
   const [step, S] = useState(0),
     [done, D] = useState<Patient | null>(null),
     [form, F] = useState({
       department: "GM" as DepartmentId,
+      hospitalId: "victoria",
+      doctorId: "vic-gm-1",
       date: new Date().toISOString().slice(0, 10),
       time: "10:00",
-      name: "",
+      name: currentUser?.name ?? "",
       age: 30,
-      phone: "",
+      phone: currentUser?.phone ?? "",
       priority: "None" as Priority,
       travel: 20,
     });
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const hospitalId = params.get("hospitalId"), departmentId = params.get("departmentId"), doctorId = params.get("doctorId");
+    if (hospitalId && departmentId) F((f) => ({ ...f, hospitalId, department: departmentId as DepartmentId, doctorId: doctorId ?? "" }));
+  }, []);
   const put = (k: string, v: any) => F((f) => ({ ...f, [k]: v }));
-  const dep = departments.find((d) => d.id === form.department)!;
+  const hospital = hospitals.find((h) => h.id === form.hospitalId) ?? hospitals[0];
+  const availableDepartments = hospital?.departments ?? departments;
+  const dep = availableDepartments.find((d) => d.id === form.department) ?? availableDepartments[0];
+  const selectedDoctor = dep?.doctors.find((d) => d.id === form.doctorId);
+  const selectedDoctorStatus = selectedDoctor ? effectiveDoctorStatus(selectedDoctor) : "Absent";
+  const doctorUnavailable = selectedDoctorStatus === "Absent" || selectedDoctorStatus === "Not in session";
   const peopleWaiting = patients.filter(
     (patient) =>
-      patient.department === form.department && patient.status !== "Completed",
+      patient.hospitalId === form.hospitalId && patient.departmentId === form.department && !["Completed", "Missed"].includes(patient.status),
   ).length;
   const steps = [t("department"), t("dateTime"), t("details"), t("travel")];
   const confirm = () => {
-    const p = createPatient(form, patients);
+    const p = createPatient({ ...form, name: currentUser?.name ?? form.name, phone: currentUser?.phone ?? form.phone, departmentId: form.department }, patients);
     setPatients((ps) => [...ps, p]);
     D(p);
     S(4);
@@ -67,20 +81,21 @@ export default function Book() {
                 <h2>{t("department")}</h2>
                 <p className="muted">Choose the kind of care you need today.</p>
                 <div className="department-choices">
-                  {departments.map((d) => (
+                  {availableDepartments.map((d) => (
                     <button
                       key={d.id}
-                      onClick={() => put("department", d.id)}
+                      onClick={() => F((f) => ({ ...f, department: d.id, doctorId: d.doctors.find((doctor) => doctor.status === "Present")?.id ?? d.doctors[0]?.id ?? "" }))}
                       className={`choice-card ${form.department === d.id ? "selected" : ""}`}
                     >
                       <span className="dept-icon">{d.icon}</span>
                       <span className="choice-text">
-                        <b>{d.name}</b>
+                        <b>{departmentLabel(d.id, language === "kn")}</b>
                         <small>
                           {
                             patients.filter(
                               (p) =>
-                                p.department === d.id &&
+                                p.hospitalId === form.hospitalId &&
+                                p.departmentId === d.id &&
                                 p.status !== "Completed",
                             ).length
                           }{" "}
@@ -140,6 +155,8 @@ export default function Book() {
             {step === 2 && (
               <>
                 <h2>{t("details")}</h2>
+                <p className="booking-hospital-context">{hospital?.name} · {departmentLabel(dep.id, language === "kn")}{selectedDoctor ? " · " + selectedDoctor.name : ""}</p>
+                {doctorUnavailable && <div className="doctor-warning" role="alert">⚠ {language === "kn" ? (selectedDoctorStatus === "Absent" ? "ಈ ವೈದ್ಯರು ಗೈರು. ಅದೇ ವಿಭಾಗದ ಬೇರೆ ವೈದ್ಯರನ್ನು ಆಯ್ಕೆಮಾಡಿ." : "ಈ ವೈದ್ಯರು ಈಗ ಸಮಾಲೋಚನೆ ನಡೆಸುತ್ತಿಲ್ಲ.") : (selectedDoctorStatus === "Absent" ? "This doctor is absent. Please choose another doctor in this department." : "This doctor is not in session right now.")}</div>}
                 <p className="muted">
                   Just the essentials so we can get you checked in.
                 </p>
@@ -148,6 +165,7 @@ export default function Book() {
                     {t("name")}
                     <input
                       value={form.name}
+                      readOnly={!!currentUser}
                       onChange={(e) => put("name", e.target.value)}
                       placeholder="e.g. Ananya Rao"
                     />
@@ -167,22 +185,12 @@ export default function Book() {
                     <input
                       type="tel"
                       value={form.phone}
+                      readOnly={!!currentUser}
                       onChange={(e) => put("phone", e.target.value)}
                       placeholder="10-digit number"
                     />
                   </label>
-                  <label className="field-label full">
-                    {t("priority")}
-                    <select
-                      value={form.priority}
-                      onChange={(e) => put("priority", e.target.value)}
-                    >
-                      <option>None</option>
-                      <option>Elderly (60+)</option>
-                      <option>Pregnant woman</option>
-                      <option>Special needs</option>
-                    </select>
-                  </label>
+                  <fieldset className="priority-field full"><legend>{t("priority")}</legend><div className="priority-options">{[["None","🙂",language === "kn" ? "ವಿಶೇಷ ಆದ್ಯತೆ ಇಲ್ಲ" : "No special priority"],["Elderly (60+)","🧓",language === "kn" ? "60 ವರ್ಷ ಅಥವಾ ಹೆಚ್ಚು" : "Age 60 or above"],["Pregnant woman","🤰",language === "kn" ? "ಗರ್ಭಿಣಿಯರು" : "Pregnancy"],["Special needs","♿",language === "kn" ? "ವಿಶೇಷ ನೆರವು" : "Accessibility support"]].map(([value,icon,label])=><button type="button" key={value} className={form.priority===value?"priority-choice selected":"priority-choice"} aria-pressed={form.priority===value} onClick={()=>put("priority",value)}><span>{icon}</span><b>{value}</b><small>{label}</small></button>)}</div></fieldset>
                 </div>
                 <div className="policy-note">ⓘ &nbsp;{t("priorityNote")}</div>
               </>
@@ -236,7 +244,7 @@ export default function Book() {
                 <div className="token-ticket">
                   <div className="ticket-top">
                     <span>
-                      {dep.icon} &nbsp;{dep.name}
+                      {dep.icon} &nbsp;{departmentLabel(dep.id, language === "kn")}
                     </span>
                     <span className="status-pill">
                       <i /> {t("waiting")}
@@ -330,7 +338,7 @@ export default function Book() {
                 {t("continue")} &nbsp;→
               </button>
             ) : (
-              <button className="btn-primary" onClick={confirm}>
+              <button className="btn-primary" disabled={doctorUnavailable} onClick={confirm}>
                 {t("finish")} &nbsp;→
               </button>
             )}

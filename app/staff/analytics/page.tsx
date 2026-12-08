@@ -4,8 +4,11 @@ import { Layout, StaffNav } from "@/components/Shell";
 import { useQueue } from "@/components/QueueContext";
 import { departments } from "@/lib/data";
 export default function Analytics() {
-  const { patients } = useQueue();
-  const complete = patients.filter((p) => p.actualWait !== undefined);
+  const { patients, currentUser, hospitals } = useQueue();
+  const assignedHospital = hospitals.find((h) => h.id === currentUser?.hospitalId);
+  const assignedDepartments = assignedHospital?.departments.filter((d) => d.id === currentUser?.departmentId) ?? departments;
+  const scopedPatients = patients.filter((p) => p.hospitalId === currentUser?.hospitalId && p.departmentId === currentUser?.departmentId);
+  const complete = scopedPatients.filter((p) => p.actualWait !== undefined);
   const mae = complete.length
     ? Math.round(
         complete.reduce(
@@ -14,8 +17,8 @@ export default function Analytics() {
         ) / complete.length,
       )
     : 0;
-  const noShows = patients.filter((p) => p.status === "Missed").length;
-  const total = patients.length;
+  const noShows = scopedPatients.filter((p) => p.status === "Missed").length;
+  const total = scopedPatients.length;
   const bars = [28, 44, 34, 62, 51, 78, 56, 88, 68, 48, 72, 39];
   return (
     <Layout>
@@ -75,7 +78,7 @@ export default function Analytics() {
                 </div>
                 <span className="eyebrow">TODAY</span>
               </div>
-              {departments.map((d, i) => (
+              {assignedDepartments.map((d, i) => (
                 <div className="bar-row" key={d.id}>
                   <span>{d.short}</span>
                   <div className="bar-track">
