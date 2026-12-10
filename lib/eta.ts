@@ -6,12 +6,15 @@ export function queueOrder(
   const active = patients.filter((p) =>
     ["Booked", "Waiting", "Your turn soon"].includes(p.status),
   );
-  const rank = (p: Patient) =>
-    priorityEnabled && p.priority !== "None" ? 0 : 1;
+  const rank = (p: Patient) => {
+    if (!priorityEnabled) return 0;
+    return ({ "Pregnant woman": 0, "Elderly (60+)": 1, "Special needs": 2, None: 3 })[p.priority];
+  };
   return [...active].sort(
     (a, b) =>
       rank(a) - rank(b) ||
       a.time.localeCompare(b.time) ||
+      Number(a.token.split("-").at(-1)) - Number(b.token.split("-").at(-1)) ||
       a.arrival - b.arrival,
   );
 }

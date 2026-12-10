@@ -20,11 +20,11 @@ export type Department = {
   doctors?: Doctor[];
 };
 export type DoctorStatus = "Present" | "Absent" | "On leave";
-export type Doctor = { id: string; name: string; specialization: string; status: DoctorStatus; timings: { from: string; to: string }[] };
-export type HospitalDepartment = { id: DepartmentId; name: string; short: string; icon: string; room: string; avgMinutes: number; capacity: number; doctors: Doctor[] };
-export type Hospital = { id: string; name: string; area: string; departments: HospitalDepartment[] };
+export type Doctor = { id: string; name: string; nameKn?: string; specialization: string; specializationKn?: string; status: DoctorStatus; timings: { from: string; to: string }[] };
+export type HospitalDepartment = { id: DepartmentId; name: string; nameKn?: string; short: string; icon: string; room: string; avgMinutes: number; capacity: number; doctors: Doctor[] };
+export type Hospital = { id: string; name: string; nameKn?: string; area: string; areaKn?: string; departments: HospitalDepartment[] };
 export type UserRole = "patient" | "staff" | "admin";
-export type AppUser = { id: string; role: UserRole; username: string; password?: string; name: string; phone: string; hospitalId: string; departmentId: DepartmentId | null };
+export type AppUser = { id: string; role: UserRole; username: string; password?: string; name: string; phone: string; hospitalId: string; departmentId: DepartmentId | null; active?: boolean };
 export type Patient = {
   id: string;
   token: string;

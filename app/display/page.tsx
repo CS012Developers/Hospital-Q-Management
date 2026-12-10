@@ -4,12 +4,12 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQueue } from "@/components/QueueContext";
 import { departments } from "@/lib/data";
-import { getDepartmentStats } from "@/lib/api";
+import { getDepartmentStats, initialState } from "@/lib/api";
 export default function Display() {
   const { patients, language, patch, audio, tick, hospitals, currentUser } = useQueue();
   const router = useRouter();
-  const [hospitalId, setHospitalId] = useState(currentUser?.hospitalId ?? "victoria");
-  const hospital = hospitals.find((h) => h.id === hospitalId) ?? hospitals[0];
+  const [hospitalId, setHospitalId] = useState(currentUser?.hospitalId || "victoria");
+  const hospital = hospitals.find((h) => h.id === hospitalId) ?? hospitals[0] ?? initialState.hospitals[0];
   return (
     <main className="display-page">
       <header className="display-top">
@@ -24,7 +24,7 @@ export default function Display() {
         </div>
         <div>
           <select aria-label={language === "kn" ? "ಆಸ್ಪತ್ರೆ" : "Hospital"} value={hospitalId} disabled={!!currentUser} onChange={(e) => setHospitalId(e.target.value)}>{hospitals.filter((h) => !currentUser || h.id === currentUser.hospitalId).map((h) => <option value={h.id} key={h.id}>{h.name}</option>)}</select>
-          {currentUser && <span className="display-user-session"><b>{currentUser.name}</b><small>{currentUser.role === "admin" ? (language === "kn" ? "ನಿರ್ವಾಹಕರು" : "Hospital Admin") : (language === "kn" ? "ಸಿಬ್ಬಂದಿ" : "Hospital Staff")}</small><button onClick={() => { patch({ currentUser: null }); router.replace("/login"); }}>{language === "kn" ? "ಲಾಗ್ ಔಟ್" : "Logout"}</button></span>}
+          {currentUser && <span className="display-user-session"><b>{currentUser.name}</b><small>{currentUser.role === "admin" ? (language === "kn" ? "ನಿರ್ವಾಹಕರು" : "Hospital Admin") : (language === "kn" ? "ಸಿಬ್ಬಂದಿ" : "Hospital Staff")}</small><button onClick={async () => { await fetch("/api/auth/logout", { method: "POST" }); patch({ currentUser: null }); router.replace("/login"); router.refresh(); }}>{language === "kn" ? "ಲಾಗ್ ಔಟ್" : "Logout"}</button></span>}
           <button
             className="display-toggle"
             onClick={() => patch({ language: language === "en" ? "kn" : "en" })}

@@ -3,20 +3,23 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { Layout } from "@/components/Shell";
 import { useQueue } from "@/components/QueueContext";
-import { createPatient } from "@/lib/api";
+import { createAppointment as saveAppointment } from "@/lib/api";
+import { formatSlot, localDateInputValue } from "@/lib/time";
 import { departments } from "@/lib/data";
 import type { DepartmentId, Patient, Priority } from "@/lib/types";
 import { departmentLabel } from "@/lib/hospital-labels";
 import { effectiveDoctorStatus } from "@/lib/hospital-labels";
+import { tField } from "@/lib/hospital-labels";
 export default function Book() {
-  const { t, patients, setPatients, language, hospitals, currentUser } = useQueue();
+  const { t, patients, language, hospitals, currentUser, refreshData } =
+    useQueue();
   const [step, S] = useState(0),
     [done, D] = useState<Patient | null>(null),
     [form, F] = useState({
       department: "GM" as DepartmentId,
       hospitalId: "victoria",
-      doctorId: "vic-gm-1",
-      date: new Date().toISOString().slice(0, 10),
+      doctorId: "victoria-gm-1",
+      date: localDateInputValue(),
       time: "10:00",
       name: currentUser?.name ?? "",
       age: 30,
@@ -24,45 +27,79 @@ export default function Book() {
       priority: "None" as Priority,
       travel: 20,
     });
+  const [error, setError] = useState("");
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const hospitalId = params.get("hospitalId"), departmentId = params.get("departmentId"), doctorId = params.get("doctorId");
-    if (hospitalId && departmentId) F((f) => ({ ...f, hospitalId, department: departmentId as DepartmentId, doctorId: doctorId ?? "" }));
+    const hospitalId = params.get("hospitalId"),
+      departmentId = params.get("departmentId"),
+      doctorId = params.get("doctorId");
+    if (hospitalId && departmentId)
+      F((f) => ({
+        ...f,
+        hospitalId,
+        department: departmentId as DepartmentId,
+        doctorId: doctorId ?? "",
+      }));
   }, []);
-  const put = (k: string, v: any) => F((f) => ({ ...f, [k]: v }));
-  const hospital = hospitals.find((h) => h.id === form.hospitalId) ?? hospitals[0];
+  const put = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) =>
+    F((current) => ({ ...current, [key]: value }));
+  const hospital =
+    hospitals.find((h) => h.id === form.hospitalId) ?? hospitals[0];
   const availableDepartments = hospital?.departments ?? departments;
-  const dep = availableDepartments.find((d) => d.id === form.department) ?? availableDepartments[0];
+  const dep =
+    availableDepartments.find((d) => d.id === form.department) ??
+    availableDepartments[0];
   const selectedDoctor = dep?.doctors.find((d) => d.id === form.doctorId);
-  const selectedDoctorStatus = selectedDoctor ? effectiveDoctorStatus(selectedDoctor) : "Absent";
-  const doctorUnavailable = selectedDoctorStatus === "Absent" || selectedDoctorStatus === "Not in session";
+  const selectedDoctorStatus = selectedDoctor
+    ? effectiveDoctorStatus(selectedDoctor)
+    : "Absent";
+  // A future appointment may be booked outside the doctor's current session.
+  // Only an explicitly absent doctor should block confirmation.
+  const doctorUnavailable = selectedDoctorStatus === "Absent";
   const peopleWaiting = patients.filter(
     (patient) =>
-      patient.hospitalId === form.hospitalId && patient.departmentId === form.department && !["Completed", "Missed"].includes(patient.status),
+      patient.hospitalId === form.hospitalId &&
+      patient.departmentId === form.department &&
+      !["Completed", "Missed"].includes(patient.status),
   ).length;
+  const priorityChoices: [Priority, string, string][] = [
+    ["None", "🙂", language === "kn" ? "ವಿಶೇಷ ಆದ್ಯತೆ ಇಲ್ಲ" : "No special priority"],
+    ["Elderly (60+)", "🧓", language === "kn" ? "60 ವರ್ಷ ಅಥವಾ ಹೆಚ್ಚು" : "Age 60 or above"],
+    ["Pregnant woman", "🤰", language === "kn" ? "ಗರ್ಭಿಣಿಯರು" : "Pregnancy"],
+    ["Special needs", "♿", language === "kn" ? "ವಿಶೇಷ ನೆರವು" : "Accessibility support"],
+  ];
   const steps = [t("department"), t("dateTime"), t("details"), t("travel")];
-  const confirm = () => {
-    const p = createPatient({ ...form, name: currentUser?.name ?? form.name, phone: currentUser?.phone ?? form.phone, departmentId: form.department }, patients);
-    setPatients((ps) => [...ps, p]);
-    D(p);
-    S(4);
+  const confirm = async () => {
+    setError("");
+    try {
+      const token = await saveAppointment({
+        hospitalSlug: form.hospitalId, departmentCode: form.department, doctorId: form.doctorId,
+        date: form.date, time: form.time, priority: form.priority, travel: form.travel, age: form.age,
+        name: currentUser?.name ?? form.name, phone: currentUser?.phone ?? form.phone,
+      });
+      const p: Patient = {
+        id: token, token, name: currentUser?.name ?? form.name, phone: currentUser?.phone ?? form.phone,
+        age: form.age, department: form.department, hospitalId: form.hospitalId, departmentId: form.department,
+        doctorId: form.doctorId, time: form.time, date: form.date, priority: form.priority,
+        status: "Waiting", arrival: Date.now(), travel: form.travel, delay: 0, predictedWait: 0, source: "Appointment",
+      };
+      await refreshData();
+      D(p);
+      S(4);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not book this appointment.");
+    }
   };
   return (
     <Layout>
       <main className="page-wrap">
         <div className="page-heading">
           <div>
-            <span className="eyebrow">YOUR VISIT, YOUR WAY</span>
+            <span className="eyebrow">{t("bookingEyebrow")}</span>
             <h1>{done ? t("confirm") : t("bookTitle")}</h1>
-            <p>
-              {done
-                ? "We’ll keep you posted as your turn gets closer."
-                : t("bookSub")}
-            </p>
+            <p>{done ? t("visitUpdate") : t("bookSub")}</p>
           </div>
-          <span className="secure-note">
-            ♧ &nbsp;Your information is private
-          </span>
+          <span className="secure-note">♧ &nbsp;{t("privateInfo")}</span>
         </div>
         {!done && (
           <div className="stepper">
@@ -79,12 +116,23 @@ export default function Book() {
             {step === 0 && (
               <>
                 <h2>{t("department")}</h2>
-                <p className="muted">Choose the kind of care you need today.</p>
+                <p className="muted">{t("careToday")}</p>
                 <div className="department-choices">
                   {availableDepartments.map((d) => (
                     <button
                       key={d.id}
-                      onClick={() => F((f) => ({ ...f, department: d.id, doctorId: d.doctors.find((doctor) => doctor.status === "Present")?.id ?? d.doctors[0]?.id ?? "" }))}
+                      onClick={() =>
+                        F((f) => ({
+                          ...f,
+                          department: d.id,
+                          doctorId:
+                            d.doctors.find(
+                              (doctor) => doctor.status === "Present",
+                            )?.id ??
+                            d.doctors[0]?.id ??
+                            "",
+                        }))
+                      }
                       className={`choice-card ${form.department === d.id ? "selected" : ""}`}
                     >
                       <span className="dept-icon">{d.icon}</span>
@@ -113,17 +161,17 @@ export default function Book() {
             {step === 1 && (
               <>
                 <h2>{t("dateTime")}</h2>
-                <p className="muted">A time that works for you.</p>
+                <p className="muted">{t("timeWorks")}</p>
                 <label className="field-label">
-                  Date
+                  {t("dateLabel")}
                   <input
                     type="date"
                     value={form.date}
-                    min={new Date().toISOString().slice(0, 10)}
+                    min={localDateInputValue()}
                     onChange={(e) => put("date", e.target.value)}
                   />
                 </label>
-                <div className="slot-label">Available appointment slots</div>
+                <div className="slot-label">{t("availableSlots")}</div>
                 <div className="slot-grid">
                   {[
                     "09:00",
@@ -146,7 +194,7 @@ export default function Book() {
                       className={form.time === x ? "slot active" : "slot"}
                     >
                       {x}
-                      {(i === 3 || i === 8) && <small>Full</small>}
+                      {(i === 3 || i === 8) && <small>{t("slotFull")}</small>}
                     </button>
                   ))}
                 </div>
@@ -155,11 +203,24 @@ export default function Book() {
             {step === 2 && (
               <>
                 <h2>{t("details")}</h2>
-                <p className="booking-hospital-context">{hospital?.name} · {departmentLabel(dep.id, language === "kn")}{selectedDoctor ? " · " + selectedDoctor.name : ""}</p>
-                {doctorUnavailable && <div className="doctor-warning" role="alert">⚠ {language === "kn" ? (selectedDoctorStatus === "Absent" ? "ಈ ವೈದ್ಯರು ಗೈರು. ಅದೇ ವಿಭಾಗದ ಬೇರೆ ವೈದ್ಯರನ್ನು ಆಯ್ಕೆಮಾಡಿ." : "ಈ ವೈದ್ಯರು ಈಗ ಸಮಾಲೋಚನೆ ನಡೆಸುತ್ತಿಲ್ಲ.") : (selectedDoctorStatus === "Absent" ? "This doctor is absent. Please choose another doctor in this department." : "This doctor is not in session right now.")}</div>}
-                <p className="muted">
-                  Just the essentials so we can get you checked in.
+                <p className="booking-hospital-context">
+                  {hospital ? tField(hospital, "name", language) : ""} ·{" "}
+                  {departmentLabel(dep.id, language === "kn")}
+                  {selectedDoctor ? " · " + tField(selectedDoctor, "name", language) : ""}
                 </p>
+                {doctorUnavailable && (
+                  <div className="doctor-warning" role="alert">
+                    ⚠{" "}
+                    {language === "kn"
+                      ? selectedDoctorStatus === "Absent"
+                        ? "ಈ ವೈದ್ಯರು ಗೈರು. ಅದೇ ವಿಭಾಗದ ಬೇರೆ ವೈದ್ಯರನ್ನು ಆಯ್ಕೆಮಾಡಿ."
+                        : "ಈ ವೈದ್ಯರು ಈಗ ಸಮಾಲೋಚನೆ ನಡೆಸುತ್ತಿಲ್ಲ."
+                      : selectedDoctorStatus === "Absent"
+                        ? "This doctor is absent. Please choose another doctor in this department."
+                        : "This doctor is not in session right now."}
+                  </div>
+                )}
+                <p className="muted">{t("careEssentials")}</p>
                 <div className="form-grid">
                   <label className="field-label full">
                     {t("name")}
@@ -167,7 +228,7 @@ export default function Book() {
                       value={form.name}
                       readOnly={!!currentUser}
                       onChange={(e) => put("name", e.target.value)}
-                      placeholder="e.g. Ananya Rao"
+                      placeholder={t("namePlaceholder")}
                     />
                   </label>
                   <label className="field-label">
@@ -187,10 +248,31 @@ export default function Book() {
                       value={form.phone}
                       readOnly={!!currentUser}
                       onChange={(e) => put("phone", e.target.value)}
-                      placeholder="10-digit number"
+                      placeholder={t("phonePlaceholder")}
                     />
                   </label>
-                  <fieldset className="priority-field full"><legend>{t("priority")}</legend><div className="priority-options">{[["None","🙂",language === "kn" ? "ವಿಶೇಷ ಆದ್ಯತೆ ಇಲ್ಲ" : "No special priority"],["Elderly (60+)","🧓",language === "kn" ? "60 ವರ್ಷ ಅಥವಾ ಹೆಚ್ಚು" : "Age 60 or above"],["Pregnant woman","🤰",language === "kn" ? "ಗರ್ಭಿಣಿಯರು" : "Pregnancy"],["Special needs","♿",language === "kn" ? "ವಿಶೇಷ ನೆರವು" : "Accessibility support"]].map(([value,icon,label])=><button type="button" key={value} className={form.priority===value?"priority-choice selected":"priority-choice"} aria-pressed={form.priority===value} onClick={()=>put("priority",value)}><span>{icon}</span><b>{value}</b><small>{label}</small></button>)}</div></fieldset>
+                  <fieldset className="priority-field full">
+                    <legend>{t("priority")}</legend>
+                    <div className="priority-options">
+                      {priorityChoices.map(([value, icon, label]) => (
+                        <button
+                          type="button"
+                          key={value}
+                          className={
+                            form.priority === value
+                              ? "priority-choice selected"
+                              : "priority-choice"
+                          }
+                          aria-pressed={form.priority === value}
+                          onClick={() => put("priority", value)}
+                        >
+                          <span>{icon}</span>
+                          <b>{value}</b>
+                          <small>{label}</small>
+                        </button>
+                      ))}
+                    </div>
+                  </fieldset>
                 </div>
                 <div className="policy-note">ⓘ &nbsp;{t("priorityNote")}</div>
               </>
@@ -198,9 +280,7 @@ export default function Book() {
             {step === 3 && (
               <>
                 <h2>{t("travelLabel")}</h2>
-                <p className="muted">
-                  We’ll use this to tell you when to leave home.
-                </p>
+                <p className="muted">{t("travelAdvice")}</p>
                 <div className="travel-counter">
                   <button
                     onClick={() => put("travel", Math.max(0, form.travel - 5))}
@@ -226,25 +306,22 @@ export default function Book() {
                   onChange={(e) => put("travel", +e.target.value)}
                 />
                 <div className="range-labels">
-                  <span>Nearby</span>
+                  <span>{t("nearby")}</span>
                   <span>90+ min</span>
                 </div>
-                <div className="policy-note">
-                  ✦ &nbsp;Your leave-home reminder includes a 10-minute buffer.
-                </div>
+                <div className="policy-note">✦ &nbsp;{t("bufferNote")}</div>
               </>
             )}
             {step === 4 && done && (
               <>
                 <div className="success-mark">✓</div>
                 <h2 className="center">{t("confirm")}</h2>
-                <p className="muted center">
-                  Your place is saved. We’ll update you if anything changes.
-                </p>
+                <p className="muted center">{t("savedUpdate")}</p>
                 <div className="token-ticket">
                   <div className="ticket-top">
                     <span>
-                      {dep.icon} &nbsp;{departmentLabel(dep.id, language === "kn")}
+                      {dep.icon} &nbsp;
+                      {departmentLabel(dep.id, language === "kn")}
                     </span>
                     <span className="status-pill">
                       <i /> {t("waiting")}
@@ -254,18 +331,19 @@ export default function Book() {
                   <div className="ticket-meta">
                     <span>
                       {t("slot")}
-                      <b>Today · {done.time}</b>
+                      <b>
+                        {t("todayAt")} · {formatSlot(done.time)}
+                      </b>
                     </span>
                     <span>
-                      Room<b>{dep.room}</b>
+                      {t("room")}
+                      <b>{dep.room}</b>
                     </span>
                   </div>
                   <div className="fake-qr" aria-label="QR code">
                     <span />
                   </div>
-                  <small className="muted center">
-                    Show this QR code when you arrive
-                  </small>
+                  <small className="muted center">{t("showQr")}</small>
                 </div>
                 <div className="ticket-actions">
                   <a
@@ -278,7 +356,7 @@ export default function Book() {
                   <a
                     className="btn-primary"
                     target="_blank"
-                    href={`https://wa.me/?text=${encodeURIComponent(`My CareQueue token is ${done.token} for ${dep.name} at ${done.time}. Track: ${location.origin}/track?token=${done.token}`)}`}
+                    href={`https://wa.me/?text=${encodeURIComponent(`My CareQueue token is ${done.token} for ${departmentLabel(dep.id, language === "kn")} at ${formatSlot(done.time)}. Track: ${location.origin}/track?token=${done.token}`)}`}
                   >
                     {t("share")} ↗
                   </a>
@@ -287,33 +365,33 @@ export default function Book() {
                   className="text-link center-link"
                   href={`/track?token=${done.token}`}
                 >
-                  Track your token →
+                  {t("trackYourToken")} →
                 </Link>
               </>
             )}
           </section>
           <aside className="booking-aside">
             <div className="queue-aside-top">
-              <span>LIVE QUEUE</span>
+              <span>{t("liveQueue")}</span>
               <span>
-                <i /> UPDATED
+                <i /> {t("updated")}
               </span>
             </div>
-            <h3>{dep.name}</h3>
+            <h3>{departmentLabel(dep.id, language === "kn")}</h3>
             <p className="queue-aside-location">Heal Campus · {dep.room}</p>
             <div className="queue-aside-stats">
               <div>
                 <strong>{peopleWaiting}</strong>
-                <span>people waiting</span>
+                <span>{t("peopleWaitingCount")}</span>
               </div>
               <div>
                 <strong>~{dep.avgMinutes} min</strong>
-                <span>typical visit</span>
+                <span>{t("typicalVisitShort")}</span>
               </div>
             </div>
             <div className="queue-aside-tip">
-              <span>PLAN YOUR ARRIVAL</span>
-              <p>We’ll help you time your trip as your turn gets closer.</p>
+              <span>{t("planArrival")}</span>
+              <p>{t("arrivalHelp")}</p>
             </div>
           </aside>
         </div>
@@ -338,12 +416,17 @@ export default function Book() {
                 {t("continue")} &nbsp;→
               </button>
             ) : (
-              <button className="btn-primary" disabled={doctorUnavailable} onClick={confirm}>
+              <button
+                className="btn-primary"
+                disabled={doctorUnavailable}
+                onClick={confirm}
+              >
                 {t("finish")} &nbsp;→
               </button>
             )}
           </div>
         )}
+        {error && <p className="login-error" role="alert">{error}</p>}
       </main>
     </Layout>
   );

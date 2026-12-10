@@ -1,6 +1,7 @@
 "use client";
 import { Layout, StaffNav } from "@/components/Shell";
 import { useQueue } from "@/components/QueueContext";
+import { formatSlot } from "@/lib/time";
 import { departments } from "@/lib/data";
 export default function Appointments() {
   const { patients, setPatients, currentUser, hospitals } = useQueue();
@@ -72,7 +73,7 @@ export default function Appointments() {
               </div>
               {rows.map((p) => (
                 <div className="appointment-row" key={p.id}>
-                  <span className="appointment-time">{p.time}</span>
+                  <span className="appointment-time">{formatSlot(p.time)}</span>
                   <span className="table-avatar">{p.name[0]}</span>
                   <div>
                     <b>{p.name}</b>

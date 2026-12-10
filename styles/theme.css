@@ -1,0 +1,447 @@
+:root {
+  color-scheme: light;
+  --background: #f5f9f4;
+  --surface-color: #ffffff;
+  --surface: var(--surface-color);
+  --surface-raised: #ffffff;
+  --surface-hover: #edf4ef;
+  --text: #173b35;
+  --text-muted: #526c66;
+  --border: #82958c;
+  --primary: #087a55;
+  --primary-hover: #066344;
+  --primary-contrast: #ffffff;
+  --primary-soft: #e1f2e7;
+  --badge-background: #e5f1e8;
+  --badge-text: #174d37;
+  --placeholder: #526c66;
+  --focus: #a15c00;
+  --danger: #9b2d24;
+  --danger-soft: #fff0ee;
+  --warning: #714800;
+  --warning-soft: #fff4d9;
+  --shadow-color: rgb(23 59 53 / 12%);
+  --bg: var(--background);
+  --paper: var(--background);
+  --ink: var(--text);
+  --muted: var(--text-muted);
+  --line: var(--border);
+  --white: var(--surface);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #10231f;
+  --surface-color: #18332d;
+  --surface-raised: #203d36;
+  --surface-hover: #29483f;
+  --text: #f4faf6;
+  --text-muted: #c2d2ca;
+  --border: #718b7f;
+  --primary: #37b982;
+  --primary-hover: #4ac991;
+  --primary-contrast: #08251a;
+  --primary-soft: #264c3e;
+  --badge-background: #d9eee2;
+  --badge-text: #123c2b;
+  --placeholder: #bfcec7;
+  --focus: #ffd27a;
+  --danger: #ffc1ba;
+  --danger-soft: #542d2a;
+  --warning: #ffdc8a;
+  --warning-soft: #4b3b1e;
+  --shadow-color: rgb(0 0 0 / 30%);
+}
+
+html,
+body {
+  min-height: 100%;
+  background: var(--background);
+  color: var(--text);
+}
+
+body,
+.app,
+.app.dark {
+  --bg: var(--background);
+  --paper: var(--background);
+  --surface: var(--surface-color);
+  --ink: var(--text);
+  --muted: var(--text-muted);
+  --line: var(--border);
+  color: var(--text);
+  background: var(--background);
+}
+
+.topbar {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.brand,
+.brand:visited,
+.side-brand {
+  color: var(--text);
+}
+
+.brand small,
+.nav a,
+.session-name {
+  color: var(--text-muted);
+}
+
+.nav a:hover,
+.nav a.active,
+.nav a[aria-current="page"] {
+  color: var(--text);
+}
+
+.icon-btn,
+.lang-btn,
+.logout-btn,
+.avatar {
+  background: var(--surface-raised);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.icon-btn:hover,
+.lang-btn:hover,
+.logout-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.role-badge {
+  background: var(--badge-background);
+  color: var(--badge-text);
+}
+
+.app,
+.app.dark {
+  color: var(--text);
+}
+
+.app .footer,
+.app .footer span {
+  color: var(--text-muted);
+}
+
+.app .footer span:first-child {
+  color: var(--primary);
+}
+
+.eyebrow,
+.hospital-intro .eyebrow,
+.section-heading .eyebrow,
+.page-heading .eyebrow {
+  color: var(--text-muted);
+}
+
+.muted,
+.page-heading p,
+.hospital-intro p,
+.hospital-card p,
+.choice-text small,
+.field-label,
+.empty-state {
+  color: var(--text-muted);
+}
+
+.card,
+.my-token-card,
+.history-row,
+.hospital-card,
+.department-card,
+.lookup-card,
+.now-card,
+.upcoming-card,
+.status-info,
+.leave-card,
+.booking-main,
+.login-card,
+.appointment-calendar,
+.appointment-list,
+.settings-card,
+.chart-card,
+.feedback-summary,
+.today-strip {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--border);
+  box-shadow: 0 4px 18px var(--shadow-color);
+}
+
+.choice-card {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.choice-card.selected {
+  background: var(--primary-soft);
+  color: var(--text);
+  border-color: var(--primary);
+}
+
+.my-token-number,
+.queue-number,
+.token-code {
+  color: var(--primary);
+}
+
+.voice-fab {
+  background: var(--primary);
+  color: var(--primary-contrast);
+  border-color: var(--primary);
+}
+
+.hospital-card:hover,
+.department-card:hover,
+.card:hover {
+  background-color: var(--surface-hover);
+}
+
+input,
+select,
+textarea,
+.lookup-card input,
+.hospital-search input,
+.field-label input,
+.field-label select,
+.voice-controls input {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--placeholder);
+  opacity: 1;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline-color: var(--focus);
+}
+
+.btn-primary,
+.table-action,
+.full-btn {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-contrast);
+}
+
+.btn-primary:hover,
+.table-action:hover {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
+  color: var(--primary-contrast);
+}
+
+.btn-outline,
+.btn-white {
+  background: var(--surface-raised);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.live-chip,
+.status-pill,
+.dept-queue-count,
+.hospital-card-meta span,
+.my-token-stats span,
+.live-department-mini {
+  background: var(--badge-background);
+  color: var(--badge-text);
+}
+
+.priority-badge,
+.tag.priority {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.login-error,
+.danger-outline {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.sidebar,
+.mobile-nav {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.side-caption,
+.side-bottom,
+.side-bottom small {
+  color: var(--text-muted);
+}
+
+.side-link {
+  color: var(--text-muted);
+}
+
+.side-link:hover,
+.side-link.active {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+
+.hospital-intro h1,
+.hospital-heading h1,
+.page-heading h1,
+.section-heading h2,
+.hospital-card h2,
+.department-title h2,
+.card-heading h2,
+.booking-main h2,
+.login-card h1,
+.role-login-card h1,
+.staff-top h1 {
+  color: var(--text);
+}
+
+.text-link,
+.breadcrumbs a,
+.hospital-card .hospital-arrow {
+  color: var(--primary);
+}
+
+.hospital-search,
+.field-label,
+.secure-note,
+.policy-note,
+.breadcrumbs {
+  color: var(--text-muted);
+}
+
+.hospital-search input,
+.lookup-card input,
+.field-label input,
+.field-label select,
+.voice-controls input,
+.admin-form input,
+.admin-form select,
+.delay-controls input,
+.capacity-settings input {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.hospital-icon,
+.dept-icon,
+.doctor-avatar,
+.brand-mark {
+  background: var(--primary-soft);
+  color: var(--primary);
+  border-color: var(--border);
+}
+
+.role-login-page,
+.auth-loading {
+  background: var(--background);
+  color: var(--text);
+}
+
+.role-login-card {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--border);
+  border-bottom-color: var(--border);
+}
+
+.role-selector button {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--border);
+  border-bottom-color: var(--border);
+}
+
+.role-selector button.active {
+  background: var(--primary-soft);
+  color: var(--text);
+  border-color: var(--primary);
+  border-bottom-color: var(--primary);
+}
+
+.login-hint {
+  background: var(--badge-background);
+  color: var(--badge-text);
+}
+
+.login-error,
+.danger-outline {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.leave-card,
+.lookup-card,
+.doctor-card,
+.queue-summary,
+.waiting-list-card,
+.status-info,
+.delay-banner,
+.called-banner,
+.missed-banner,
+.feedback-box,
+.policy-note,
+.token-ticket {
+  background-color: var(--surface);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.queue-stats > div,
+.live-department-mini,
+.my-token-stats span,
+.admin-quick-stats span {
+  background: var(--surface-raised);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.countdown,
+.progress-head,
+.leave-foot,
+.leave-card p,
+.lookup-card p,
+.status-info p,
+.delay-banner span,
+.called-banner small,
+.missed-banner span,
+.feedback-box p {
+  color: var(--text-muted);
+}
+
+.doctor-status.present,
+.tag.neutral,
+.status-pill.serving {
+  background: var(--badge-background);
+  color: var(--badge-text);
+}
+
+.doctor-status.absent,
+.status-pill.missed {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.doctor-status.on-leave,
+.tag.priority {
+  background: var(--warning-soft);
+  color: var(--warning);
+}

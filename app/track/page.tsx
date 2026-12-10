@@ -4,47 +4,56 @@ import { Layout } from "@/components/Shell";
 import { useQueue } from "@/components/QueueContext";
 import { departments } from "@/lib/data";
 import { estimateWait, formatTime, leaveAt } from "@/lib/eta";
-import { queueOrder } from "@/lib/eta";
 import { queueStatusLabel } from "@/lib/hospital-labels";
 import type { Patient } from "@/lib/types";
+import { setStatus, submitFeedback } from "@/lib/api";
+import { departmentLabel } from "@/lib/hospital-labels";
+import { findToken } from "@/lib/queue";
 export default function Track() {
-  const { t, patients, tick, language, priorityEnabled, currentUser } = useQueue();
-  const ownedPatients = patients.filter((p) => currentUser?.role !== "patient" || p.phone === currentUser.phone);
+  const { t, patients, setPatients, tick, language, hospitals, hydrated } =
+    useQueue();
   const [query, Q] = useState(""),
     [mine, M] = useState<Patient | null>(null),
-    [feedback, F] = useState(false);
+    [feedback, F] = useState(false),
+    [searched, setSearched] = useState(false);
+  const [rating, setRating] = useState(0),
+    [comment, setComment] = useState(""),
+    [feedbackMessage, setFeedbackMessage] = useState("");
   useEffect(() => {
     const initial = new URLSearchParams(window.location.search).get("token");
-    if (initial) Q(initial);
+    if (initial) { Q(initial); setSearched(true); }
   }, []);
   useEffect(() => {
-    if (query) {
-      M(
-        ownedPatients.find(
-          (p) =>
-            p.token.toLowerCase() === query.toLowerCase() || p.phone === query,
-        ) || null,
-      );
-    }
-  }, [query, ownedPatients, tick]);
-  const now = patients.find((p) => p.hospitalId === mine?.hospitalId && p.departmentId === mine?.departmentId && p.status === "Now serving");
+    if (searched) M(findToken(query, patients));
+  }, [query, patients, tick, searched]);
+  const now = patients.find(
+    (p) =>
+      p.hospitalId === mine?.hospitalId &&
+      p.departmentId === mine?.departmentId &&
+      p.date === mine?.date &&
+      p.status === "Now serving",
+  );
+  const hospital = mine ? hospitals.find((item) => item.id === mine.hospitalId) : undefined;
   const dep = mine
-    ? departments.find((d) => d.id === mine.department)!
+    ? hospital?.departments.find((item) => item.id === mine.departmentId) ?? departments[0]
     : departments[0];
-  const departmentQueue = mine ? queueOrder(patients.filter((p) =>
-    p.hospitalId === mine.hospitalId && p.departmentId === mine.departmentId &&
-    ["Waiting", "Booked", "Your turn soon"].includes(p.status),
-  ), priorityEnabled) : [];
-  const ahead = mine ? Math.max(0, departmentQueue.findIndex((p) => p.id === mine.id)) : 0;
-  const delay = mine
+  const doctor = hospital?.departments.find((item) => item.id === mine?.departmentId)?.doctors.find((item) => item.id === mine?.doctorId);
+  const priorityRank = (priority: Patient["priority"]) => ({ "Elderly (60+)": 0, "Pregnant woman": 1, "Special needs": 2, None: 3 })[priority];
+  const departmentQueue = mine
+    ? patients
+        .filter((p) => p.hospitalId === mine.hospitalId && p.departmentId === mine.departmentId && p.date === mine.date && ["Waiting", "Booked", "Your turn soon"].includes(p.status))
+        .slice()
+        .sort((left, right) => priorityRank(left.priority) - priorityRank(right.priority) || left.time.localeCompare(right.time) || Number(left.token.match(/\d+$/)?.[0] ?? 0) - Number(right.token.match(/\d+$/)?.[0] ?? 0))
+    : [];
+  const ahead = mine
     ? Math.max(
         0,
-        ...patients
-          .filter((p) => p.hospitalId === mine.hospitalId && p.departmentId === mine.departmentId)
-          .map((p) => p.delay),
+        departmentQueue.findIndex((p) => p.id === mine.id),
       )
     : 0;
-  const wait = mine ? estimateWait(ahead, dep, delay) : 24;
+  const delay = 0;
+  const wait = mine ? estimateWait(ahead, dep) : 0;
+  const position = mine && ["Waiting", "Booked", "Your turn soon"].includes(mine.status) ? ahead + 1 : null;
   const call = new Date(Date.now() + wait * 60000);
   const leaving = leaveAt(call, mine?.travel ?? 20);
   const status =
@@ -57,38 +66,38 @@ export default function Track() {
           : ahead < 3
             ? "Your turn soon"
             : "Waiting";
+  const displayStatus = !mine ? "" : mine.status === "Now serving" ? "In consultation" : mine.status === "Missed" ? "No-show" : mine.status === "Your turn soon" ? "Called (your turn)" : mine.status === "Completed" ? "Completed" : "Waiting";
   return (
     <Layout>
       <main className="page-wrap tracker-page">
         <div className="page-heading">
           <div>
-            <span className="eyebrow">LIVE QUEUE TRACKER</span>
+            <span className="eyebrow">{t("liveTracker")}</span>
             <h1>{t("trackTitle")}</h1>
-            <p>Real-time updates, so your day stays yours.</p>
+            <p>{t("realTimeDay")}</p>
           </div>
           <span className="live-chip">
-            <i /> LIVE · updates every 5 sec
+            <i /> {t("liveUpdates")}
           </span>
         </div>
-        {!mine ? (
+        {!hydrated ? (
+          <section className="lookup-card" role="status">Loading your token…</section>
+        ) : !mine ? (
           <section className="lookup-card">
-            <span className="lookup-mascot" aria-hidden="true"><svg width="76" height="76" viewBox="0 0 64 64"><path d="M32 55S8 41 8 24C8 13 22 8 32 21 42 8 56 13 56 24c0 17-24 31-24 31Z"/><path d="M23 31h.1M41 31h.1M25 39c4 5 10 5 14 0"/></svg></span>
+            <span className="lookup-mascot" aria-hidden="true">
+              <svg width="76" height="76" viewBox="0 0 64 64">
+                <path d="M32 55S8 41 8 24C8 13 22 8 32 21 42 8 56 13 56 24c0 17-24 31-24 31Z" />
+                <path d="M23 31h.1M41 31h.1M25 39c4 5 10 5 14 0" />
+              </svg>
+            </span>
             <span className="lookup-icon">⌖</span>
-            <h2>Find your place in line.</h2>
-            <p>
-              Enter the token from your booking confirmation, or your phone
-              number.
-            </p>
+            <h2>{t("findPlace")}</h2>
+            <p>{t("enterBookingDetails")}</p>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                M(
-                  ownedPatients.find(
-                    (p) =>
-                      p.token.toLowerCase() === query.toLowerCase() ||
-                      p.phone === query,
-                  ) || null,
-                );
+                setSearched(true);
+                M(findToken(query, patients));
               }}
             >
               <input
@@ -99,27 +108,34 @@ export default function Track() {
               />
               <button className="btn-primary">{t("find")} →</button>
             </form>
-            {query && (
-              <small className="muted">
-                Try a seeded token like GM-001 or 9876543000
-              </small>
-            )}
+            {searched && <p className="muted" role="status">Token not found, check the number</p>}
           </section>
         ) : (
           <>
-            {mine.status === "Now serving" && <div className="called-banner"><span className="banner-mascot" aria-hidden="true"><svg width="62" height="62" viewBox="0 0 64 64"><path d="M32 55S8 41 8 24C8 13 22 8 32 21 42 8 56 13 56 24c0 17-24 31-24 31Z"/><path d="M23 31h.1M41 31h.1M25 39c4 5 10 5 14 0"/></svg></span><span><b>{language === "kn" ? "ನಿಮ್ಮ ಸರದಿ ಬಂದಿದೆ. ಕೌಂಟರ್‌ಗೆ ಬನ್ನಿ!" : "You’re next. Head to the counter!"}</b><small>{mine.token} · {dep.room}</small></span></div>}
+            {mine.status === "Now serving" && (
+              <div className="called-banner">
+                <span className="banner-mascot" aria-hidden="true">
+                  <svg width="62" height="62" viewBox="0 0 64 64">
+                    <path d="M32 55S8 41 8 24C8 13 22 8 32 21 42 8 56 13 56 24c0 17-24 31-24 31Z" />
+                    <path d="M23 31h.1M41 31h.1M25 39c4 5 10 5 14 0" />
+                  </svg>
+                </span>
+                <span>
+                  <b>{t("youAreNext")}</b>
+                  <small>
+                    {mine.token} · {dep.room}
+                  </small>
+                </span>
+              </div>
+            )}
             <div className="delay-banner">
               ⓘ &nbsp;
               <b>
                 {delay
-                  ? `${t("delay")}: Doctor delayed by ${delay} min`
-                  : "You’re all set for today"}
+                  ? `${t("delay")}: ${t("doctorDelayed")} ${delay} ${t("minutes")}`
+                  : t("allSetToday")}
               </b>
-              <span>
-                {delay
-                  ? "Your estimated time has been updated."
-                  : "Your queue is moving smoothly."}
-              </span>
+              <span>{delay ? t("estimatedUpdated") : t("queueMoving")}</span>
             </div>
             <div className="tracker-grid">
               <section className="card now-card">
@@ -127,11 +143,11 @@ export default function Track() {
                   <span>
                     <i /> {t("nowServing")}
                   </span>
-                  <span className="live-chip">{dep.name}</span>
+                <span className="live-chip">{departmentLabel(dep.id, language === "kn")}</span>
                 </div>
-                <div className="now-token">{now?.token ?? `${dep.id}-014`}</div>
+                <div className="now-token">{now?.token ?? "—"}</div>
                 <p>
-                  {dep.room} · {language === "kn" ? "ಸಮಾಲೋಚನೆ ನಡೆಯುತ್ತಿದೆ" : "Consultation in progress"}
+                  {dep.room} · {t("consultationProgress")}
                 </p>
                 <div className="queue-stats">
                   <div>
@@ -145,16 +161,18 @@ export default function Track() {
                     <span>{t("estimatedWait")}</span>
                   </div>
                   <div>
-                    <b className="status-text">{queueStatusLabel(status, language === "kn")}</b>
+                    <b className="status-text">
+                      {queueStatusLabel(displayStatus as Patient["status"], language === "kn")}
+                    </b>
                     <span>{t("status")}</span>
                   </div>
                 </div>
                 <div className="progress-head">
-                  <span>Your place in line</span>
+                  <span>{t("yourPlaceInLine")}</span>
                   <b>
-                    {status === "Your turn soon"
-                      ? "Almost there"
-                      : "Moving along"}
+                      {status === "Your turn soon"
+                      ? t("almostThere")
+                      : t("movingAlong")}
                   </b>
                 </div>
                 <div className="progress-track">
@@ -167,13 +185,15 @@ export default function Track() {
                 <div className="you-token">
                   <span className="you-avatar">{mine.name[0]}</span>
                   <div>
-                    <small>YOUR TOKEN</small>
+                    <small>{t("yourTokenLabel")}</small>
                     <b>
                       {mine.token} · {mine.name}
                     </b>
+                    <small>{hospital?.name ?? "Hospital"} · {departmentLabel(dep.id, language === "kn")} · {doctor?.name ?? "Doctor"}</small>
+                    <small>{t("appointmentLabel")}: {mine.time} · {position === null ? t("notWaiting") : `${t("positionInQueue")}: ${position}`}</small>
                   </div>
                   <span className="status-pill">
-                    <i /> {queueStatusLabel(status, language === "kn")}
+                    <i /> {displayStatus}
                   </span>
                 </div>
               </section>
@@ -186,8 +206,8 @@ export default function Track() {
                 <div className="countdown">
                   ◷ &nbsp;{" "}
                   {leaving.getTime() <= Date.now()
-                    ? "It’s time to head out"
-                    : `Leave in about ${Math.max(0, Math.round((leaving.getTime() - Date.now()) / 60000))} min`}
+                    ? t("itIsTimeToLeave")
+                    : `${t("leaveInAbout")} ${Math.max(0, Math.round((leaving.getTime() - Date.now()) / 60000))} ${t("minutes")}`}
                 </div>
                 <div className="leave-foot">
                   Estimated call time <b>{formatTime(call)}</b>
@@ -197,65 +217,60 @@ export default function Track() {
                 <div className="card-heading">
                   <div>
                     <h2>{t("nextUp")}</h2>
-                    <p>Tokens around your turn</p>
+                    <p>{t("tokensAroundTurn")}</p>
                   </div>
                   <span className="live-chip">
                     <i /> Live
                   </span>
                 </div>
-                {departmentQueue
-                  .slice(0, 5)
-                  .map((p, i) => (
-                    <div
-                      className={
-                        p.id === mine.id ? "queue-row you-row" : "queue-row"
-                      }
-                      key={p.id}
-                    >
-                      <span className="queue-number">
-                        {String(i + 1).padStart(2, "0")}
-                      </span>
-                      <div>
-                        <b>
-                          {p.id === mine.id ? "You · " : ""}
-                          {p.token}
-                        </b>
-                        <small>
-                          {p.id === mine.id
-                            ? mine.name
-                            : p.priority !== "None"
-                              ? p.priority
-                              : "Appointment"}
-                        </small>
-                      </div>
-                      <span>
-                        ~{Math.max(0, (i + 1) * dep.avgMinutes + delay)} min
-                      </span>
+                {departmentQueue.slice(0, 5).map((p, i) => (
+                  <div
+                    className={
+                      p.id === mine.id ? "queue-row you-row" : "queue-row"
+                    }
+                    key={p.id}
+                  >
+                    <span className="queue-number">
+                      {String(i + 1).padStart(2, "0")}
+                    </span>
+                    <div>
+                      <b>
+                        {p.id === mine.id ? "You · " : ""}
+                        {p.token}
+                      </b>
+                      <small>
+                        {p.id === mine.id
+                          ? mine.name
+                          : p.priority !== "None"
+                            ? p.priority
+                            : t("appointmentLabel")}
+                      </small>
                     </div>
-                  ))}
+                    <span>
+                      ~{Math.max(0, (i + 1) * dep.avgMinutes + delay)} min
+                    </span>
+                  </div>
+                ))}
               </section>
               <section className="card status-info">
                 <span className="info-icon">✦</span>
-                <h3>A little more time for yourself.</h3>
+                <h3>{t("statusInfoHeading")}</h3>
                 <p>
-                  We’ll keep your queue time updated. Come to {dep.room} when
-                  your token is next.
+                  {t("statusInfoCopy")} {dep.room} {t("whenTokenNext")}
                 </p>
                 <button className="text-link" onClick={() => F(true)}>
-                  How was your visit? →
+                  {t("howWasVisit")} →
                 </button>
               </section>
             </div>
             {status === "Missed" && (
               <div className="missed-banner">
-                <b>You missed your turn.</b>
-                <span>
-                  You have a 10-minute grace period to arrive before your token
-                  is released.
-                </span>
+                <b>{t("missedTurn")}</b>
+                <span>{t("gracePeriodCopy")}</span>
                 <button
                   className="btn-primary"
                   onClick={() => {
+                    setPatients((previous) => setStatus(previous, mine.id, "Waiting"));
                     M({ ...mine, status: "Waiting" });
                   }}
                 >
@@ -270,16 +285,25 @@ export default function Track() {
                   {[1, 2, 3, 4, 5].map((x) => (
                     <button
                       key={x}
-                      onClick={(e) =>
-                        e.currentTarget.classList.toggle("picked")
-                      }
+                      onClick={() => setRating(x)}
+                      aria-pressed={rating === x}
+                      className={rating >= x ? "picked" : ""}
                     >
                       ★
                     </button>
                   ))}
                 </div>
-                <textarea placeholder="Anything you'd like us to know?" />
-                <button className="btn-primary" onClick={() => F(false)}>
+                <textarea value={comment} onChange={(event) => setComment(event.target.value)} placeholder={t("feedbackPlaceholder")} />
+                {feedbackMessage && <p role="status">{feedbackMessage}</p>}
+                <button className="btn-primary" disabled={!rating} onClick={async () => {
+                  try {
+                    await submitFeedback(mine.id, rating, comment);
+                    setFeedbackMessage(t("thanks"));
+                    F(false);
+                  } catch {
+                    setFeedbackMessage(language === "kn" ? "ಪ್ರತಿಕ್ರಿಯೆ ಕಳುಹಿಸಲಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ." : "Feedback could not be sent. Please try again.");
+                  }
+                }}>
                   {t("submit")}
                 </button>
               </div>
